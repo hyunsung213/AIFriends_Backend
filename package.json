@@ -11,7 +11,8 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio",
     "typecheck": "tsc --noEmit",
-    "seed:demo": "tsx src/scripts/seed-demo-persona.ts"
+    "seed:demo": "tsx src/scripts/seed-demo-persona.ts",
+    "postinstall": "prisma generate && npm run build"
   },
   "keywords": [
     "express",
