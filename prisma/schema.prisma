@@ -1,0 +1,274 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions", "driverAdapters"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  directUrl  = env("DIRECT_URL")
+  extensions = [pgvector(map: "vector")]
+}
+
+enum ConversationStatus {
+  active
+  ended
+  summarized
+}
+
+enum ConversationMood {
+  casual
+  lonely
+  memory
+  worry
+  sleep
+}
+
+enum MessageRole {
+  user
+  assistant
+  system
+}
+
+enum MessageModality {
+  text
+  audio
+}
+
+enum MemoryType {
+  core
+  semantic
+  procedural
+  episodic
+  preference
+  family
+  emotion_pattern
+  life_event
+  routine
+  concern
+  positive_resource
+}
+
+enum RiskLevel {
+  low
+  medium
+  high
+  critical
+}
+
+enum ReportType {
+  daily
+  weekly
+}
+
+enum SignalScale {
+  phq9
+  gds
+  gad7
+  pss
+  voice_biomarker
+}
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  passwordHash  String    @map("password_hash")
+  name          String
+  preferredCall String?   @map("preferred_call")
+  birthYear     Int?      @map("birth_year")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  deletedAt     DateTime? @map("deleted_at")
+
+  profile              UserProfile?
+  conversations        Conversation[]
+  messages             ConversationMessage[]
+  memories             MemoryItem[]
+  emotionLogs          EmotionLog[]
+  reports              Report[]
+  refreshTokens        RefreshToken[]
+  voiceAnalyses        VoiceAnalysis[]
+  psychologicalSignals PsychologicalSignal[]
+
+  @@map("users")
+}
+
+model UserProfile {
+  id                   String   @id @default(uuid())
+  userId               String   @unique @map("user_id")
+  speechStyle          String?  @map("speech_style")
+  memorySaveConsent    Boolean  @default(false) @map("memory_save_consent")
+  reportConsent        Boolean  @default(false) @map("report_consent")
+  guardianShareConsent Boolean  @default(false) @map("guardian_share_consent")
+  saveRawMessages      Boolean  @default(true) @map("save_raw_messages")
+  likes                String?
+  familyNotes          String?  @map("family_notes")
+  importantNotes       String?  @map("important_notes")
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_profiles")
+}
+
+model Conversation {
+  id        String             @id @default(uuid())
+  userId    String             @map("user_id")
+  mood      ConversationMood
+  status    ConversationStatus @default(active)
+  startedAt DateTime           @default(now()) @map("started_at")
+  endedAt   DateTime?          @map("ended_at")
+  summary   Json?
+  riskLevel RiskLevel          @default(low) @map("risk_level")
+  createdAt DateTime           @default(now()) @map("created_at")
+  updatedAt DateTime           @updatedAt @map("updated_at")
+
+  user                 User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages             ConversationMessage[]
+  memories             MemoryItem[]
+  emotionLogs          EmotionLog[]
+  voiceAnalyses        VoiceAnalysis[]
+  psychologicalSignals PsychologicalSignal[]
+
+  @@index([userId, status])
+  @@map("conversations")
+}
+
+model ConversationMessage {
+  id             String          @id @default(uuid())
+  conversationId String          @map("conversation_id")
+  userId         String          @map("user_id")
+  role           MessageRole
+  content        String
+  modality       MessageModality @default(text)
+  audioMetadata  Json?           @map("audio_metadata")
+  createdAt      DateTime        @default(now()) @map("created_at")
+
+  conversation         Conversation          @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user                 User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  voiceAnalyses        VoiceAnalysis[]
+  psychologicalSignals PsychologicalSignal[]
+
+  @@index([conversationId, createdAt])
+  @@index([userId, modality, createdAt])
+  @@map("conversation_messages")
+}
+
+model MemoryItem {
+  id             String     @id @default(uuid())
+  userId         String     @map("user_id")
+  conversationId String?    @map("conversation_id")
+  type           MemoryType
+  content        String
+  embedding      Unsupported("vector")?
+  importance     Int        @default(1)
+  relevanceScore Float      @default(0) @map("relevance_score")
+  metadata       Json?
+  isUserApproved Boolean    @default(false) @map("is_user_approved")
+  createdAt      DateTime   @default(now()) @map("created_at")
+  updatedAt      DateTime   @updatedAt @map("updated_at")
+  deletedAt      DateTime?  @map("deleted_at")
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@index([userId, isUserApproved])
+  @@index([userId, type, isUserApproved])
+  @@map("memory_items")
+}
+
+model EmotionLog {
+  id                String    @id @default(uuid())
+  userId            String    @map("user_id")
+  conversationId    String    @map("conversation_id")
+  primaryEmotion    String    @map("primary_emotion")
+  secondaryEmotion  String?   @map("secondary_emotion")
+  emotionIntensity  Int       @default(1) @map("emotion_intensity")
+  topics            String[]
+  riskLevel         RiskLevel @default(low) @map("risk_level")
+  createdAt         DateTime  @default(now()) @map("created_at")
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("emotion_logs")
+}
+
+model VoiceAnalysis {
+  id             String   @id @default(uuid())
+  userId         String   @map("user_id")
+  conversationId String   @map("conversation_id")
+  messageId      String?  @map("message_id")
+  mimeType       String   @map("mime_type")
+  byteSize       Int      @map("byte_size")
+  durationMs     Int?     @map("duration_ms")
+  transcript     String
+  speechRate     Float?   @map("speech_rate")
+  pauseCount     Int?     @map("pause_count")
+  avgPauseMs     Float?   @map("avg_pause_ms")
+  rawFeatures    Json?    @map("raw_features")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  user         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversation Conversation         @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  message      ConversationMessage? @relation(fields: [messageId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([conversationId])
+  @@map("voice_analyses")
+}
+
+model PsychologicalSignal {
+  id             String      @id @default(uuid())
+  userId         String      @map("user_id")
+  conversationId String      @map("conversation_id")
+  messageId      String?     @map("message_id")
+  scale          SignalScale
+  itemKey        String      @map("item_key")
+  score          Int
+  confidence     Float       @default(0.5)
+  evidence       String
+  metadata       Json?
+  createdAt      DateTime    @default(now()) @map("created_at")
+
+  user         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversation Conversation         @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  message      ConversationMessage? @relation(fields: [messageId], references: [id], onDelete: SetNull)
+
+  @@index([userId, scale, createdAt])
+  @@index([conversationId])
+  @@map("psychological_signals")
+}
+
+model Report {
+  id          String     @id @default(uuid())
+  userId      String     @map("user_id")
+  type        ReportType
+  periodStart DateTime   @map("period_start")
+  periodEnd   DateTime   @map("period_end")
+  content     Json
+  summary     String
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type, periodStart, periodEnd])
+  @@map("reports")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  tokenHash String    @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("refresh_tokens")
+}
