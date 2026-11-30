@@ -9,7 +9,6 @@
 
 - **기간:** 2026.07.08 – 2026.07.10
 - **형태:** 개인 프로젝트
-- **내 역할:** 프론트엔드·백엔드 저장소 커밋 전부(8/8)
 - **진행 상태:** 동작하는 프로토타입
 - **저장소:** [AIFriends_Frontend](https://github.com/hyunsung213/AIFriends_Frontend) (프론트엔드) · [AIFriends_Backend](https://github.com/hyunsung213/AIFriends_Backend) (백엔드)
 - **이 저장소:** 백엔드
